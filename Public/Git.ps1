@@ -138,6 +138,84 @@ function Remove-GitOldBranches {
   }
 }
 
+function Get-GitDefaultBranch {
+  <#
+      .SYNOPSIS
+      Get the remote's default branch (origin/HEAD). Falls back to main, then dev.
+
+      .DESCRIPTION
+      If origin/HEAD is unset (repo wasn't cloned), asks the remote and caches the answer.
+      #>
+  [CmdletBinding()]
+  param ()
+
+  $ref = git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>$null
+
+  if (-not $ref) {
+    git remote set-head origin --auto 2>&1 | Out-Null
+    $ref = git symbolic-ref --quiet --short refs/remotes/origin/HEAD 2>$null
+  }
+
+  if ($ref) {
+    return $ref -replace '^origin/', ''
+  }
+
+  foreach ($candidate in 'main', 'dev') {
+    git show-ref --quiet "refs/remotes/origin/$candidate" "refs/heads/$candidate"
+    if ($LASTEXITCODE -eq 0) {
+      return $candidate
+    }
+  }
+}
+
+function Sync-GitDefaultBranch {
+  <#
+      .SYNOPSIS
+      Switch to the default branch, pull, and prune old branches. Use before starting new work.
+
+      .DESCRIPTION
+      Stops if tracked files have uncommitted changes.
+
+      .EXAMPLE
+      Sync-GitDefaultBranch
+
+      .EXAMPLE
+      Sync-GitDefaultBranch -Branch dev
+      #>
+  [CmdletBinding()]
+  param (
+    [Parameter()]
+    [string]
+    $Branch
+  )
+
+  if (git status --porcelain --untracked-files=no) {
+    Write-Error 'Uncommitted changes. Commit or stash them first.'
+    return
+  }
+
+  if (-not $Branch) {
+    $Branch = Get-GitDefaultBranch
+  }
+
+  if (-not $Branch) {
+    Write-Error 'Could not find a default branch. Pass -Branch.'
+    return
+  }
+
+  git switch $Branch
+  if ($LASTEXITCODE -ne 0) {
+    return
+  }
+
+  git pull
+  if ($LASTEXITCODE -ne 0) {
+    return
+  }
+
+  Remove-GitOldBranches
+}
+
 function Show-GitStatuses {
   cdd
 
