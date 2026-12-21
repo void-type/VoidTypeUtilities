@@ -64,7 +64,8 @@ function Backup-Folder {
   if ($ExcludeDirectories) {
     $roboCopyArgs += '/XD'
     foreach ($dir in $ExcludeDirectories) {
-      $roboCopyArgs += $dir
+      # robocopy silently fails to match an excluded path written with forward slashes.
+      $roboCopyArgs += $dir.Replace('/', '\')
     }
   }
 
