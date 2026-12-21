@@ -36,7 +36,11 @@ function Backup-Folder {
     # Reverses the order of source and destination
     [switch]$Restore,
     # Disables the /MIR flag and prevent deletion of extra files.
-    [switch]$NoDelete
+    [switch]$NoDelete,
+    # Times to retry a file that can't be copied. Robocopy's own default is a million.
+    [int]$Retries = 2,
+    # Seconds to wait between retries.
+    [int]$WaitSeconds = 5
   )
 
   $roboCopyArgs = @()
@@ -69,9 +73,16 @@ function Backup-Folder {
     '/NDL'
     '/NP'
     '/MT:32'
+    "/R:$Retries"
+    "/W:$WaitSeconds"
   )
 
   Robocopy.exe $roboCopyArgs | Write-Output
+
+  # Robocopy uses exit codes below 8 for success.
+  if ($LASTEXITCODE -ge 8) {
+    Write-Error "Robocopy failed with exit code $LASTEXITCODE copying $($roboCopyArgs[0]) to $($roboCopyArgs[1])."
+  }
 }
 
 function Compare-Folders {
